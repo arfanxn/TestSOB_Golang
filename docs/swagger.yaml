@@ -1,0 +1,195 @@
+basePath: /api
+definitions:
+  controllers.concurrencyReq:
+    properties:
+      workers:
+        example: 10
+        maximum: 512
+        minimum: 1
+        type: integer
+    required:
+    - workers
+    type: object
+  controllers.createTenantReq:
+    properties:
+      id:
+        example: 550e8400-e29b-41d4-a716-446655440000
+        type: string
+    required:
+    - id
+    type: object
+host: localhost:8000
+info:
+  contact:
+    email: support@example.com
+    name: API Support
+  description: A multi-tenant message processing system with RabbitMQ and PostgreSQL
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  termsOfService: https://example.com/terms/
+  title: Tenant Management API
+  version: "1.0"
+paths:
+  /messages:
+    get:
+      description: Retrieves paginated messages for a specific tenant with cursor-based
+        pagination
+      parameters:
+      - description: Tenant ID (UUID)
+        example: '"550e8400-e29b-41d4-a716-446655440000"'
+        in: query
+        name: tenant_id
+        required: true
+        type: string
+      - description: Pagination cursor for next page
+        in: query
+        name: cursor
+        type: string
+      - default: 50
+        description: 'Number of messages to retrieve (1-200, default: 50)'
+        in: query
+        maximum: 200
+        minimum: 1
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: List of messages with pagination info
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad request - invalid tenant_id or parameters
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List tenant messages
+      tags:
+      - messages
+  /tenants:
+    post:
+      consumes:
+      - application/json
+      description: Creates a new tenant with a dedicated RabbitMQ queue and PostgreSQL
+        partition for message processing
+      parameters:
+      - description: Tenant creation request
+        in: body
+        name: tenant
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.createTenantReq'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Tenant created successfully
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad request - invalid input
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict - tenant already exists
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Create a new tenant
+      tags:
+      - tenants
+  /tenants/{id}:
+    delete:
+      description: Deletes a tenant and cleans up the associated RabbitMQ queues and
+        stops all workers
+      parameters:
+      - description: Tenant ID (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content - tenant deleted successfully
+        "404":
+          description: Not found - tenant does not exist
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Delete a tenant
+      tags:
+      - tenants
+  /tenants/{id}/config/concurrency:
+    put:
+      consumes:
+      - application/json
+      description: Updates the number of concurrent workers processing messages for
+        a specific tenant
+      parameters:
+      - description: Tenant ID (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Concurrency update request
+        in: body
+        name: concurrency
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.concurrencyReq'
+      responses:
+        "204":
+          description: No Content - concurrency updated successfully
+        "400":
+          description: Bad request - invalid input
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not found - tenant does not exist
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Update tenant concurrency
+      tags:
+      - tenants
+securityDefinitions:
+  BearerAuth:
+    description: Type "Bearer" followed by a space and JWT token.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

@@ -1,0 +1,73 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:13
+    container_name: app_db
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_DB: app
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: app_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672" # management UI
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      retries: 5
+
+  migrate:
+    image: postgres:13
+    container_name: app_migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./database/migrations:/migrations
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Running migrations..."
+        for f in /migrations/*.sql; do
+          echo "Applying $$f"
+          psql "host=db user=postgres password=postgres dbname=app sslmode=disable" -f "$$f"
+        done
+        echo "Migrations complete."
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: app_server
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    environment:
+      HTTP_PORT: 8000
+      DB_URL: postgres://postgres:postgres@db:5432/app?sslmode=disable
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      JWT_PUBLIC: ""
+      JWT_ISSUER: example
+      JWT_AUD: example
+      WORKERS: 2
+    ports:
+      - "8000:8000"
+
+volumes:
+  db_data:
